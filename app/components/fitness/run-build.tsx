@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { cn } from "~/lib/utils";
 import { pctLeft, rectPath } from "~/lib/fitness/chart";
 import { addDays, MONTHS, parseISO, shortDate, signed } from "~/lib/fitness/format";
 import {
@@ -12,7 +11,7 @@ import {
   type RampStyle,
 } from "~/lib/fitness/run-build";
 import type { DashboardData } from "~/lib/fitness/types";
-import { ChartTip, GlassCard, ScrubInput, Segmented, StatTile, useScrub } from "./ui/primitives";
+import { ChartTip, ScrubInput, SectionHead, Segmented, Stat, useScrub } from "./ui/primitives";
 
 const W = 760;
 const BASE = 196;
@@ -31,6 +30,7 @@ export function RunBuild({
   hrvBand: [number, number];
   info?: ReactNode;
 }) {
+  // Phase 1: no session feel yet, so nothing can put the ramp on hold
   const hold = false;
   const [style, setStyle] = useState<RampStyle>("steady");
 
@@ -58,8 +58,10 @@ export function RunBuild({
   const refYear = parseISO(run.historyStart).getFullYear();
   const weekDate = (i: number) => addDays(run.historyStart, 7 * i);
 
+  // One path per bar style keeps the SVG to a handful of nodes
   const paths = useMemo(() => {
     let act = "";
+    let cur = "";
     let todo = "";
     let plan = "";
     let holdP = "";
@@ -68,12 +70,12 @@ export function RunBuild({
       if (w.kind === "actual") act += rectPath(x, by(w.km), barW, BASE - by(w.km));
       else if (w.kind === "current") {
         const done = w.done ?? 0;
-        act += rectPath(x, by(done), barW, BASE - by(done));
+        cur += rectPath(x, by(done), barW, BASE - by(done));
         if (w.km > done) todo += rectPath(x, by(w.km), barW, by(done) - by(w.km));
       } else if (w.hold) holdP += rectPath(x, by(w.km), barW, BASE - by(w.km));
       else plan += rectPath(x, by(w.km), barW, BASE - by(w.km));
     });
-    return { act, todo, plan, hold: holdP };
+    return { act, cur, todo, plan, hold: holdP };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weeks, n]);
 
@@ -115,58 +117,53 @@ export function RunBuild({
   }
 
   return (
-    <GlassCard labelledBy="build-h" delay={0.28} className="flex min-w-0 flex-col gap-4 rounded-[28px] p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 id="build-h" className="fx-card-h flex items-center gap-2">
-            Run build
-            {info}
-          </h2>
-          <span className="fx-text2 text-[13px]">How fast your running volume grows</span>
-        </div>
+    <section aria-labelledby="build-h" className="fx-split-a">
+      <SectionHead id="build-h" title="Run build" info={info} sub="How fast your running volume grows">
         <Segmented label="Ramp style" value={style} onChange={setStyle} options={RAMP_OPTIONS} />
+      </SectionHead>
+
+      <div className="fx-stats">
+        <Stat label="This week" value={`${thisWeek.done.toFixed(1)} / ${thisWeek.plan.toFixed(0)} km`} />
+        <Stat label="Next week, projected" value={`${nextWeekKm.toFixed(1)} km`} />
+        <Stat label="Longest run, 30 days" value={`${(run.longest30 ?? 0).toFixed(1)} km`} />
+        <Stat label="Single-run cap" value={`${run.singleRunCap} km`} />
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2.5">
-        <StatTile label="This week" value={`${thisWeek.done.toFixed(1)} / ${thisWeek.plan.toFixed(0)} km`} />
-        <StatTile label="Next week (projected)" value={`${nextWeekKm.toFixed(1)} km`} />
-        <StatTile label="Longest run, 30 days" value={`${(run.longest30 ?? 0).toFixed(1)} km`} />
-        <StatTile label="Single-run cap" value={`${run.singleRunCap} km`} />
-      </div>
-
-      <div className="fx-scrub pt-14" {...scrub.surface}>
+      <div className="fx-scrub" style={{ paddingTop: 60 }} {...scrub.surface}>
         {tip && hi !== null && (
           <ChartTip left={pctLeft(bx(hi) + barW / 2, W, 12, 88)}>
-            <strong className="font-bold">{tip.title}</strong>
+            <strong style={{ fontWeight: 600 }}>{tip.title}</strong>
             <br />
             {tip.line1}
             {tip.line2 && (
               <>
                 <br />
-                <span className="fx-text2">{tip.line2}</span>
+                <span style={{ color: "var(--fx-text-2)" }}>{tip.line2}</span>
               </>
             )}
           </ChartTip>
         )}
-        <svg viewBox={`0 0 ${W} 236`} className="block h-auto w-full" role="img" aria-label={`Weekly running volume, ${currentIdx} weeks done and ${n - currentIdx - 1} projected. ${decision}`}>
+        <svg viewBox={`0 0 ${W} 236`} style={{ display: "block", width: "100%", height: "auto", overflow: "visible" }} role="img" aria-label={`Weekly running volume, ${currentIdx} weeks done and ${n - currentIdx - 1} projected. ${decision}`}>
           <path d={[10, 20, 30].map((k) => `M8 ${by(k).toFixed(1)}H${W - 8}`).join("")} className="fx-grid" />
-          <text x="4" y={by(20) - 3} className="fx-ax">
+          <text x="4" y={by(20) - 3} className="fx-ax fx-ax-halo">
             20
           </text>
-          <text x="4" y={by(30) - 3} className="fx-ax">
+          <text x="4" y={by(30) - 3} className="fx-ax fx-ax-halo">
             30
           </text>
           <line x1="8" y1={by(run.target)} x2={W - 8} y2={by(run.target)} className="fx-tgt" />
-          <text x={W - 8} y={by(run.target) - 6} textAnchor="end" className="fx-ax-good">
+          <text x={W - 8} y={by(run.target) - 6} textAnchor="end" className="fx-ax-accent">
             {run.targetLabel}
           </text>
           <path d={paths.plan || "M0 0"} className="fx-b-plan" />
           <path d={paths.hold || "M0 0"} className="fx-b-hold" />
           <path d={paths.act || "M0 0"} className="fx-b-act" />
+          <path d={paths.cur || "M0 0"} className="fx-b-cur" />
           <path d={paths.todo || "M0 0"} className="fx-b-todo" />
           {hi !== null && (
             <path d={rectPath(bx(hi) - 2.5, by(Math.max(weeks[hi].km, 2)) - 3, barW + 5, BASE - by(Math.max(weeks[hi].km, 2)) + 3)} className="fx-b-hov" />
           )}
+          <line x1="8" y1={BASE} x2={W - 8} y2={BASE} className="fx-grid" />
           {monthTicks.map((t) => (
             <text key={`${t.label}-${t.x}`} x={t.x} y="214" textAnchor="middle" className="fx-ax">
               {t.label}
@@ -186,27 +183,27 @@ export function RunBuild({
         />
       </div>
 
-      <p className="m-0 text-[15px] font-semibold leading-[1.45]">{decision}</p>
+      <p className="fx-head" style={{ maxWidth: "62ch" }}>{decision}</p>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-6 gap-y-1">
+      <div className="fx-rule" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", columnGap: 32 }}>
         {gates.map((g) => (
           <div key={g.label} className="fx-gate">
-            <span className="flex min-w-0 flex-col gap-px">
-              <span className="text-sm font-semibold">{g.label}</span>
-              <span className="fx-text2 text-xs">{g.detail}</span>
+            <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{g.label}</span>
+              <span className="fx-micro">{g.detail}</span>
             </span>
-            <span className={cn("fx-tag", g.status === "pass" && "fx-tag-good", g.status === "hold" && "fx-tag-warn")}>
+            <span className="fx-gv" data-status={g.status}>
               {g.status === "pass" ? "Pass" : g.status === "hold" ? "Hold" : "In progress"}
             </span>
           </div>
         ))}
       </div>
 
-      <p className="fx-note">
-        Why these rules: the classic 10% rule cut no injuries in a 532-runner trial, but jumps above 30% over two weeks and single runs more than 10% past your 30-day
-        longest were both linked to more injuries. So the projection takes small weekly steps, lightens every fourth week, and caps any single run at 10% past
-        your longest in the last 30 days.
+      <p className="fx-micro" style={{ maxWidth: "70ch" }}>
+        Why these rules: in a 532-runner trial the classic 10% rule prevented no injuries. Two things were linked to more: weekly jumps above 30% over two weeks,
+        and single runs more than 10% past your longest in the last 30 days. So the projection takes small weekly steps, lightens every fourth week, and caps any
+        single run at 10% past your longest in the last 30 days.
       </p>
-    </GlassCard>
+    </section>
   );
 }

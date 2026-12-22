@@ -7,7 +7,15 @@ import { getDashboard } from "~/lib/garmin/dashboard.server";
 import { useTheme } from "~/utils/theme-provider";
 import fitnessStylesheetUrl from "~/styles/fitness.css";
 
-export const links: LinksFunction = () => [{ rel: "stylesheet", href: fitnessStylesheetUrl }];
+// Instrument Sans (display) and Inter (text). fitness.css falls back to SF Pro on Apple devices.
+const FONTS_URL = "https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Inter:opsz,wght@14..32,400..700&display=swap";
+
+export const links: LinksFunction = () => [
+  { rel: "preconnect", href: "https://fonts.googleapis.com" },
+  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+  { rel: "stylesheet", href: FONTS_URL },
+  { rel: "stylesheet", href: fitnessStylesheetUrl },
+];
 
 export const meta: MetaFunction = () => ({
   title: "Fitness · thisisktm",

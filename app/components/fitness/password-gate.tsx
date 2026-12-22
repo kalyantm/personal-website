@@ -71,7 +71,7 @@ export function PasswordGate({ themeClass, children }: { themeClass: string; chi
       {state === "locked" && (
         <div className="fx-gate-wrap">
           <form
-            className="fx-glass fx-glass-strong fx-gate-card"
+            className="fx-gate-card"
             onSubmit={onSubmit}
             role="dialog"
             aria-modal="true"
@@ -84,10 +84,10 @@ export function PasswordGate({ themeClass, children }: { themeClass: string; chi
                 <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
               </svg>
             </span>
-            <h1 id="gate-h" className="m-0 text-2xl font-bold tracking-[-0.02em]">
+            <h1 id="gate-h" className="fx-title" style={{ fontSize: 26 }}>
               Fitness
             </h1>
-            <p id="gate-d" className="fx-text2 m-0 text-sm">
+            <p id="gate-d" className="fx-sub">
               Enter the password to see this page.
             </p>
             <label htmlFor="gate-pw" className="sr-only">
@@ -98,7 +98,7 @@ export function PasswordGate({ themeClass, children }: { themeClass: string; chi
               id="gate-pw"
               type="password"
               autoComplete="current-password"
-              className="fx-ta fx-gate-input"
+              className="fx-field fx-gate-input"
               value={value}
               onChange={(e) => {
                 setValue(e.target.value);
@@ -108,10 +108,10 @@ export function PasswordGate({ themeClass, children }: { themeClass: string; chi
               aria-describedby={error ? "gate-err" : undefined}
               placeholder="Password"
             />
-            <p id="gate-err" role="alert" className="fx-gate-err m-0 text-[13px]">
+            <p id="gate-err" role="alert" className="fx-gate-err">
               {error}
             </p>
-            <button type="submit" className="fx-btn w-full" disabled={busy || !value}>
+            <button type="submit" className="fx-btn" style={{ width: "100%" }} disabled={busy || !value}>
               {busy ? "Checking…" : "Unlock"}
             </button>
           </form>
