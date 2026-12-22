@@ -49,6 +49,12 @@ export function minutesToHM(min: number): string {
   return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m`;
 }
 
+/** "45 min" under an hour, "1h 05m" from there. */
+export function shortDuration(min: number): string {
+  const m = Math.round(min);
+  return m < 60 ? `${m} min` : minutesToHM(m);
+}
+
 export function mmss(sec: number): string {
   const s = Math.round(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

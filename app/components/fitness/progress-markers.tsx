@@ -4,7 +4,7 @@ import { extent, pctLeft, scaleY, smoothPath, stepPath, type Pt } from "~/lib/fi
 import { addDays, formatMarker, parseISO, shortDate } from "~/lib/fitness/format";
 import type { MarkerId, ProgressMarker } from "~/lib/fitness/types";
 import { ProgressMarkersInfo } from "./section-info";
-import { ChartTip, GlassCard, ScrubInput, Segmented, useScrub } from "./ui/primitives";
+import { ChartTip, ScrubInput, SectionHead, Segmented, useScrub } from "./ui/primitives";
 
 const W = 760;
 const H = 180;
@@ -26,37 +26,30 @@ export function ProgressMarkers({
   const marker = markers.find((m) => m.id === id) ?? markers[0];
 
   return (
-    <GlassCard labelledBy="perf-h" delay={0.16} className="flex flex-col gap-4 rounded-[28px] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 id="perf-h" className="fx-card-h flex items-center gap-2">
-            Progress markers
-            <ProgressMarkersInfo />
-          </h2>
-          <span className="fx-text2 text-[13px]">From Garmin · weekly</span>
-        </div>
+    <section aria-labelledby="perf-h" className="fx-sec" style={{ marginTop: 112 }}>
+      <SectionHead id="perf-h" title="Progress markers" info={<ProgressMarkersInfo />} sub="From Garmin, one value a week. Read the direction over a month or more.">
         <Segmented label="Marker" value={id} onChange={setId} options={markers.map((m) => ({ value: m.id, label: m.label }))} />
-      </div>
+      </SectionHead>
 
-      {marker.values ? (
+      {marker.values && marker.values.length ? (
         <MarkerTrend key={marker.id} marker={marker} startDate={marker.startDate ?? startDate} />
       ) : (
-        <div className="fx-inset flex max-w-[620px] flex-col gap-2.5 rounded-[18px] p-[18px]">
-          <h3 className="m-0 text-base font-bold">{marker.empty?.schedulable && cssScheduled ? "CSS test scheduled" : marker.empty?.title}</h3>
-          <p className="fx-note">{marker.empty?.text}</p>
+        <div className="fx-rule" style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 620, paddingTop: 28 }}>
+          <h3 className="fx-head">{marker.empty?.schedulable && cssScheduled ? "CSS test scheduled" : marker.empty?.title}</h3>
+          <p className="fx-sub">{marker.empty?.text}</p>
           {marker.empty?.schedulable && onToggleCss && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" className="fx-btn fx-btn-sm" onClick={onToggleCss}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, paddingTop: 6 }}>
+              <Button type="button" className="fx-btn fx-btn-2 fx-btn-sm" onClick={onToggleCss}>
                 {cssScheduled ? "Remove from plan" : "Add to next Friday"}
               </Button>
-              <span role="status" className="fx-good text-[13px]">
+              <span role="status" className="fx-cap">
                 {cssScheduled ? "In next week’s plan." : ""}
               </span>
             </div>
           )}
         </div>
       )}
-    </GlassCard>
+    </section>
   );
 }
 
@@ -72,9 +65,9 @@ function MarkerTrend({ marker, startDate }: { marker: ProgressMarker; startDate:
     const hi = max + pad;
     // Paces: lower is better, so flip the scale and improvement still reads as "up"
     const y = (v: number) => scaleY(marker.invert ? lo + hi - v : v, H, lo, hi, PAD_Y);
-    const p: Pt[] = values.map((v, i) => [8 + ((W - 16) * i) / (n - 1), y(v)]);
+    const p: Pt[] = values.map((v, i) => [n === 1 ? W / 2 : 8 + ((W - 16) * i) / (n - 1), y(v)]);
     const l = marker.step ? stepPath(p) : smoothPath(p);
-    return { pts: p, line: l, area: `${l} L${W - 8} ${H - PAD_Y} L8 ${H - PAD_Y} Z` };
+    return { pts: p, line: l, area: n > 1 ? `${l} L${W - 8} ${H - PAD_Y} L8 ${H - PAD_Y} Z` : "" };
   }, [values, marker.invert, marker.step, n]);
 
   const scrub = useScrub(n, 8 / W);
@@ -83,30 +76,34 @@ function MarkerTrend({ marker, startDate }: { marker: ProgressMarker; startDate:
   const valueText = formatMarker(values[i], marker.format ?? "vo2");
 
   return (
-    <div className="flex flex-wrap items-stretch gap-6">
-      <div className="flex max-w-[360px] flex-[1_1_240px] flex-col justify-center gap-3">
-        <span className="flex flex-wrap items-baseline gap-1.5">
-          <span className="fx-num text-[40px] font-bold tracking-[-0.03em]">{marker.value}</span>
-          <span className="fx-text2 text-sm">{marker.unit}</span>
+    <div className="fx-rule" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "32px 56px", paddingTop: 28 }}>
+      <div style={{ flex: "1 1 240px", maxWidth: 320, display: "flex", flexDirection: "column", gap: 10, paddingBottom: 24 }}>
+        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 8 }}>
+          <span className="fx-large fx-num" style={{ fontSize: 56 }}>
+            {marker.value}
+          </span>
+          <span className="fx-sub">{marker.unit}</span>
         </span>
-        <span className="fx-tag fx-tag-good self-start">{marker.change}</span>
-        <p className="fx-note">{marker.note}</p>
+        {marker.change && <span className="fx-tag fx-tag-ok">{marker.change}</span>}
+        {marker.note && <p className="fx-sub">{marker.note}</p>}
       </div>
-      <div className="fx-scrub min-w-0 flex-[3_1_520px] pt-11" {...scrub.surface}>
+      <div className="fx-scrub" style={{ flex: "3 1 520px", minWidth: 0, paddingTop: 48 }} {...scrub.surface}>
         {scrub.index !== null && (
           <ChartTip left={pctLeft(pts[i][0], W)}>
-            <strong className="font-bold">{week}</strong>
+            <strong style={{ fontWeight: 600 }}>{week}</strong>
             <br />
             <span className="fx-num">{valueText}</span>
           </ChartTip>
         )}
-        <svg viewBox={`0 0 ${W} ${H}`} className="fx-c-swim block h-auto w-full" role="img" aria-label={`${marker.label} trend over the last six months: ${marker.change}`}>
-          <path d={area} fill="currentColor" opacity="0.12" />
-          <path d={line} fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-          {scrub.index !== null && (
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ display: "block", width: "100%", height: "auto", overflow: "visible" }} role="img" aria-label={`${marker.label}, one value a week: ${marker.change ?? marker.value}`}>
+          <line x1="8" y1={H - PAD_Y} x2={W - 8} y2={H - PAD_Y} className="fx-grid" />
+          {area && <path d={area} className="fx-area" />}
+          <path d={line} className="fx-line" />
+          {(scrub.index !== null || n === 1) && (
             <>
-              <line x1={pts[i][0]} y1="6" x2={pts[i][0]} y2={H - PAD_Y} className="fx-hov" />
-              <circle cx={pts[i][0]} cy={pts[i][1]} r="4.5" fill="currentColor" />
+              {scrub.index !== null && <line x1={pts[i][0]} y1="6" x2={pts[i][0]} y2={H - PAD_Y} className="fx-hov" />}
+              <circle cx={pts[i][0]} cy={pts[i][1]} r="9" className="fx-halo" />
+              <circle cx={pts[i][0]} cy={pts[i][1]} r="4" className="fx-cdot" />
             </>
           )}
           <text x="8" y={H - 4} className="fx-ax">

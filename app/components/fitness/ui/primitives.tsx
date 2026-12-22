@@ -11,57 +11,19 @@ function useStableId() {
   return id;
 }
 
-const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
-
-/** A glass card that rises in on mount. */
-export function GlassCard({
-  children,
-  className,
-  labelledBy,
-  delay = 0,
-}: {
-  children: ReactNode;
-  className?: string;
-  labelledBy?: string;
-  delay?: number;
-}) {
-  const reduce = useReducedMotion();
+/** Section title row: title (plus an optional info tip) and one line under it, controls on the right. */
+export function SectionHead({ id, title, info, sub, children }: { id: string; title: string; info?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <motion.section
-      aria-labelledby={labelledBy}
-      className={cn("fx-glass", className)}
-      initial={reduce ? false : { opacity: 0, y: 16, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.9, ease: EASE_OUT, delay }}
-    >
+    <div className="fx-sec-head">
+      <div className="fx-sec-titles">
+        <h2 id={id} className="fx-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {title}
+          {info}
+        </h2>
+        {sub && <p className="fx-sub">{sub}</p>}
+      </div>
       {children}
-    </motion.section>
-  );
-}
-
-/** Same entrance as GlassCard, without the glass. */
-export function Rise({
-  children,
-  className,
-  labelledBy,
-  delay = 0,
-}: {
-  children: ReactNode;
-  className?: string;
-  labelledBy?: string;
-  delay?: number;
-}) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.section
-      aria-labelledby={labelledBy}
-      className={className}
-      initial={reduce ? false : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.9, ease: EASE_OUT, delay }}
-    >
-      {children}
-    </motion.section>
+    </div>
   );
 }
 
@@ -71,21 +33,25 @@ export interface SegmentedOption<T extends string> {
 }
 
 /**
- * iOS-style segmented control: shadcn ToggleGroup for keyboard and
- * screen-reader behaviour, with a spring-animated thumb that slides
- * between options.
+ * Segmented control: Radix ToggleGroup for keyboard and screen-reader behaviour,
+ * with a thumb that slides between equal-width options. The spring is critically
+ * damped (no overshoot) because it marks state.
  */
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   label,
+  labelledBy,
+  size,
   className,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: SegmentedOption<T>[];
-  label: string;
+  label?: string;
+  labelledBy?: string;
+  size?: "lg";
   className?: string;
 }) {
   const id = useStableId();
@@ -97,8 +63,9 @@ export function Segmented<T extends string>({
       onValueChange={(v: string) => {
         if (v) onChange(v as T);
       }}
-      aria-label={label}
-      className={cn("fx-seg", className)}
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
+      className={cn("fx-seg", size === "lg" && "fx-seg-lg", className)}
     >
       {options.map((o) => (
         <ToggleGroupItem key={o.value} value={o.value} className="fx-seg-item">
@@ -106,10 +73,11 @@ export function Segmented<T extends string>({
             <motion.span
               layoutId={`seg-${id}`}
               className="fx-seg-thumb"
-              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }}
+              aria-hidden="true"
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 46 }}
             />
           )}
-          <span className="relative z-[1]">{o.label}</span>
+          <span style={{ position: "relative", zIndex: 1 }}>{o.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -117,9 +85,8 @@ export function Segmented<T extends string>({
 }
 
 /**
- * Pointer scrubbing for SVG charts. Attach `surface` to the element that
- * wraps the <svg> (same width as the chart). `mode: "bins"` is for bar
- * charts, `"points"` for lines.
+ * Pointer scrubbing for SVG charts. Spread `surface` on the element that wraps
+ * the <svg> (same width as the chart). `mode: "bins"` is for bar charts, `"points"` for lines.
  */
 export function useScrub(count: number, padFraction: number, mode: "points" | "bins" = "points") {
   const [index, setIndex] = useState<number | null>(null);
@@ -169,7 +136,7 @@ export function ScrubInput({
   );
 }
 
-/** Floating chart tooltip. The ScrubInput carries the same text for assistive tech. */
+/** Glass read-out that follows the scrub. The ScrubInput carries the same text for assistive tech. */
 export function ChartTip({ left, children }: { left: string; children: ReactNode }) {
   return (
     <div className="fx-tip" style={{ left }} aria-hidden="true">
@@ -178,12 +145,44 @@ export function ChartTip({ left, children }: { left: string; children: ReactNode
   );
 }
 
-export function StatTile({ label, value, size = "md" }: { label: string; value: string; size?: "sm" | "md" | "lg" }) {
-  const valueSize = size === "lg" ? "text-[22px]" : size === "sm" ? "text-lg" : "text-xl";
+/** A label over a number. No box: stats sit on the ground and line up by gap. */
+export function Stat({ label, value, size = "md" }: { label: string; value: string; size?: "md" | "lg" }) {
   return (
-    <div className="fx-inset flex flex-col gap-0.5 rounded-2xl px-3.5 py-3">
-      <span className="fx-text2 text-xs">{label}</span>
-      <span className={cn("fx-num font-bold tracking-[-0.02em]", valueSize)}>{value}</span>
+    <div className="fx-stat">
+      <span className="fx-cap">{label}</span>
+      {size === "lg" ? (
+        <span className="fx-large fx-num" style={{ fontSize: 30 }}>
+          {value}
+        </span>
+      ) : (
+        <span className="fx-num" style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.014em" }}>
+          {value}
+        </span>
+      )}
     </div>
   );
+}
+
+/* ----------------------------------------------------------------------------
+ * Phase 2 components (todays-call.tsx, week-planner.tsx) still import these.
+ * They aren't on the page in phase 1; restyle them when phase 2 lands.
+ * -------------------------------------------------------------------------- */
+export function GlassCard({ children, className, labelledBy }: { children: ReactNode; className?: string; labelledBy?: string; delay?: number }) {
+  return (
+    <section aria-labelledby={labelledBy} className={cn("fx-panel", className)}>
+      {children}
+    </section>
+  );
+}
+
+export function Rise({ children, className, labelledBy }: { children: ReactNode; className?: string; labelledBy?: string; delay?: number }) {
+  return (
+    <section aria-labelledby={labelledBy} className={className}>
+      {children}
+    </section>
+  );
+}
+
+export function StatTile({ label, value }: { label: string; value: string; size?: "sm" | "md" | "lg" }) {
+  return <Stat label={label} value={value} />;
 }

@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { cn } from "~/lib/utils";
-import { mmss, sessionDay } from "~/lib/fitness/format";
+import { mmss, sessionDay, shortDuration } from "~/lib/fitness/format";
 import type { ActivityKind, Discipline, WeekActivity, WeekData } from "~/lib/fitness/types";
 import { ThisWeekInfo } from "./section-info";
-import { GlassCard, Segmented } from "./ui/primitives";
+import { SectionHead } from "./ui/primitives";
 
 /**
  * Phase 1 week view: what actually happened this week, from Garmin activities,
@@ -20,8 +19,6 @@ const DISCIPLINES: { id: Discipline; name: string }[] = [
   { id: "gym", name: "Strength" },
 ];
 
-const TAB_OPTIONS: { value: Tab; label: string }[] = [{ value: "all", label: "All" }, ...DISCIPLINES.map((d) => ({ value: d.id as Tab, label: d.name }))];
-
 const KIND_NAME: Record<ActivityKind, string> = { run: "Run", bike: "Bike", swim: "Swim", gym: "Strength", other: "Other" };
 
 interface Progress {
@@ -34,6 +31,7 @@ interface Progress {
   segments: { id: string; width: number }[];
   pct: number | null;
   count: number;
+  minutes: number;
 }
 
 function progressFor(week: WeekData): Progress[] {
@@ -53,6 +51,7 @@ function progressFor(week: WeekData): Progress[] {
       segments: acts.map((a) => ({ id: a.id, width: (amountOf(a) / scale) * 100 })),
       pct: target ? Math.round((done / target) * 100) : null,
       count: acts.length,
+      minutes: acts.reduce((s, a) => s + a.durationMin, 0),
     };
   });
 }
@@ -63,143 +62,138 @@ export function ThisWeek({ week }: { week: WeekData }) {
   const [tab, setTab] = useState<Tab>("all");
   const progress = useMemo(() => progressFor(week), [week]);
   const dayLabels = Array.from({ length: 7 }, (_, i) => sessionDay(week.start, i));
+  const totalMin = week.activities.reduce((s, a) => s + a.durationMin, 0);
+  const one = tab === "all" ? null : progress.find((p) => p.discipline === tab);
+  // Clicking the open discipline again goes back to All
+  const pick = (t: Tab) => setTab((cur) => (cur === t && t !== "all" ? "all" : t));
 
   return (
-    <GlassCard labelledBy="week-h" delay={0.1} className="flex flex-col gap-[18px] rounded-[28px] p-[clamp(18px,2.2vw,26px)]">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="week-h" className="fx-card-h flex items-center gap-2">
-          {week.title}
-          <ThisWeekInfo />
-        </h2>
-        <span className="fx-text2 text-[13px]">{week.sub}</span>
-      </div>
+    <section aria-labelledby="week-h" className="fx-sec" style={{ marginTop: 104 }}>
+      <SectionHead id="week-h" title={week.title} info={<ThisWeekInfo />} sub={week.sub} />
 
-      <Segmented label="Discipline" value={tab} onChange={setTab} options={TAB_OPTIONS} className="self-start" />
-
-      {tab === "all" ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-6 gap-y-3.5">
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {/* Discipline tabs that carry their own progress */}
+        <div role="group" aria-label="Show activities for" className="fx-discs">
+          <button
+            type="button"
+            className="fx-disc"
+            aria-pressed={tab === "all"}
+            aria-label={`All activities: ${week.activities.length}, ${shortDuration(totalMin)}. Show every activity`}
+            onClick={() => pick("all")}
+          >
+            <span style={{ display: "flex", width: "100%", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>All</span>
+              <span className="fx-num" style={{ fontSize: 13, fontWeight: 600 }}>
+                {shortDuration(totalMin)}
+              </span>
+            </span>
+            <span className="fx-pbar" aria-hidden="true">
+              {totalMin > 0 &&
+                [...week.activities]
+                  .sort((a, b) => a.day - b.day)
+                  .map((a) => (
+                    <span key={a.id} className={cn("fx-pseg", `fx-bg-${a.kind}`)} style={{ width: `${(a.durationMin / totalMin) * 100}%` }} />
+                  ))}
+            </span>
+            <span className="fx-cap fx-num">
+              {week.activities.length} {week.activities.length === 1 ? "activity" : "activities"}
+            </span>
+          </button>
           {progress.map((p) => (
-            <div key={p.discipline} className="flex flex-col gap-[7px]">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="flex items-center gap-2 text-sm font-semibold">
-                  <span className={cn("fx-dot", `fx-bg-${p.discipline}`)} aria-hidden="true" />
-                  {p.name}
-                </span>
-                <span className="fx-num fx-text2 text-[13px]">
-                  <ProgressText p={p} />
-                </span>
-              </div>
-              <Bar p={p} />
-            </div>
+            <DisciplineTab key={p.discipline} p={p} pressed={tab === p.discipline} onPick={() => pick(p.discipline)} />
           ))}
         </div>
-      ) : (
-        <SingleProgress p={progress.find((p) => p.discipline === tab)!} activities={week.activities.filter((a) => a.kind === tab)} />
-      )}
 
-      {/* Week board: scrolls sideways on small screens */}
-      <div className="overflow-x-auto px-0.5 pb-1.5 pt-0.5">
-        <div className="grid min-w-[860px] grid-cols-7 gap-2">
-          {dayLabels.map((label, day) => {
-            const list = week.activities.filter((a) => a.day === day && (tab === "all" || a.kind === tab));
-            const [weekday, date] = label.split(" ");
-            const future = day > week.todayIndex;
-            return (
-              <div key={label} className="flex flex-col gap-1.5">
-                <div className="fx-dayh" data-today={day === week.todayIndex ? "true" : undefined}>
-                  <span>{weekday}</span>
-                  <span className="fx-num">{date}</span>
-                </div>
-                {list.map((a) => (
-                  <ActivityCard key={a.id} activity={a} dayLabel={label} />
-                ))}
-                {list.length === 0 && !future && (
-                  <div className="fx-text3 rounded-[14px] border border-dashed border-[color:var(--fx-track)] px-[11px] py-2.5 text-[13px]">
-                    {day === week.todayIndex ? "Nothing yet" : "Rest"}
+        <p className="fx-micro" style={{ padding: "12px 0 4px" }}>
+          {one
+            ? `${one.name}: ${one.count} ${one.count === 1 ? "activity" : "activities"} · ${shortDuration(one.minutes)} in total${one.target ? "" : " · no target yet"}`
+            : "Every activity recorded on Garmin since Monday, sized by time. Select a discipline to filter the week."}
+        </p>
+
+        {/* Week board: scrolls sideways on small screens */}
+        <div style={{ overflowX: "auto" }}>
+          <div className="fx-board">
+            {dayLabels.map((label, day) => {
+              const list = week.activities.filter((a) => a.day === day && (tab === "all" || a.kind === tab));
+              const [weekday, date] = label.split(" ");
+              const future = day > week.todayIndex;
+              return (
+                <div key={label} className="fx-day">
+                  <div className="fx-dayh" data-today={day === week.todayIndex ? "true" : undefined}>
+                    <span className="fx-dayh-d">{weekday}</span>
+                    <span className="fx-dayh-n fx-num">{date}</span>
                   </div>
-                )}
-              </div>
-            );
-          })}
+                  {list.map((a) => (
+                    <ActivityRow key={a.id} activity={a} dayLabel={label} />
+                  ))}
+                  {list.length === 0 && !future && (
+                    <p className="fx-micro" style={{ padding: 10, fontSize: 13 }}>
+                      {day === week.todayIndex ? "Nothing yet" : "Rest"}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
-    </GlassCard>
+    </section>
   );
 }
 
-function ProgressText({ p }: { p: Progress }) {
-  if (!p.target) return <>{p.count ? fmtAmount(p.done, p.unit) : "Not started"}</>;
+function DisciplineTab({ p, pressed, onPick }: { p: Progress; pressed: boolean; onPick: () => void }) {
+  const value = p.target ? (p.unit === "km" ? `${p.done.toFixed(1)} / ${p.target} km` : `${p.done} / ${p.target}`) : p.count ? fmtAmount(p.done, p.unit) : "Not started";
+  const aria = p.target ? `${p.name}: ${fmtAmount(p.done, p.unit)} of ${fmtAmount(p.target, p.unit)}` : `${p.name}: no target yet`;
   return (
-    <>
-      {p.unit === "km" ? `${p.done.toFixed(1)} / ${p.target} km` : `${p.done} / ${p.target}`} ·{" "}
-      <strong className="text-[color:var(--fx-text)]">{p.pct}%</strong>
-    </>
-  );
-}
-
-function Bar({ p, tall = false }: { p: Progress; tall?: boolean }) {
-  const label = p.target ? `${p.name}: ${fmtAmount(p.done, p.unit)} of ${fmtAmount(p.target, p.unit)}` : `${p.name}: no target yet`;
-  return (
-    <div className={cn("fx-pbar", tall && "h-4")} role="img" aria-label={label}>
-      {p.segments.map((seg) => (
-        <motion.div
-          key={seg.id}
-          className={cn("fx-pseg", `fx-bg-${p.discipline}`)}
-          data-state="done"
-          initial={false}
-          animate={{ width: `${seg.width}%` }}
-          transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function SingleProgress({ p, activities }: { p: Progress; activities: WeekActivity[] }) {
-  const minutes = activities.reduce((s, a) => s + a.durationMin, 0);
-  return (
-    <div className="flex flex-wrap items-end gap-5">
-      <div className="flex min-w-[180px] flex-col gap-0.5">
-        <span className="fx-label">{p.name} this week</span>
-        <span className="fx-num text-4xl font-bold tracking-[-0.03em]">
-          {fmtAmount(p.done, p.unit)}{" "}
-          {p.target > 0 && <span className="fx-text2 text-base font-medium">of {fmtAmount(p.target, p.unit)}</span>}
+    <button
+      type="button"
+      className="fx-disc"
+      aria-pressed={pressed}
+      aria-label={`${aria}. ${pressed ? "Show every activity" : `Show only ${p.name.toLowerCase()}`}`}
+      onClick={onPick}
+    >
+      <span style={{ display: "flex", width: "100%", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600 }}>
+          <span className={cn("fx-dot", `fx-bg-${p.discipline}`)} aria-hidden="true" />
+          {p.name}
         </span>
-      </div>
-      <div className="flex flex-[1_1_320px] flex-col gap-2">
-        <Bar p={p} tall />
-        <div className="fx-text2 flex flex-wrap gap-4 text-[13px]">
-          <span>
-            {activities.length} {activities.length === 1 ? "activity" : "activities"}
-          </span>
-          <span>{Math.round(minutes)} min total</span>
-          {!p.target && <span>No target yet</span>}
-        </div>
-      </div>
-    </div>
+        <span className="fx-num" style={{ fontSize: 13, fontWeight: 600 }}>
+          {p.pct === null ? "—" : `${p.pct}%`}
+        </span>
+      </span>
+      <span className="fx-pbar" aria-hidden="true">
+        {p.segments.map((seg) => (
+          <span key={seg.id} className={cn("fx-pseg", `fx-bg-${p.discipline}`)} style={{ width: `${seg.width}%` }} />
+        ))}
+        {p.target > 0 && p.done < p.target && <span className={cn("fx-pseg", `fx-bg-${p.discipline}`)} data-state="todo" style={{ flex: 1 }} />}
+      </span>
+      <span className="fx-cap fx-num">{value}</span>
+    </button>
   );
 }
 
-function ActivityCard({ activity: a, dayLabel }: { activity: WeekActivity; dayLabel: string }) {
-  const amount = a.distanceKm ? `${a.distanceKm.toFixed(1)} km · ${Math.round(a.durationMin)} min` : `${Math.round(a.durationMin)} min`;
-  const detail = [
-    a.paceSecPerKm ? `${mmss(a.paceSecPerKm)} /km` : null,
-    a.speedKmh ? `${a.speedKmh.toFixed(1)} km/h` : null,
-    a.avgHr ? `${a.avgHr} bpm` : null,
-  ]
+function ActivityRow({ activity: a, dayLabel }: { activity: WeekActivity; dayLabel: string }) {
+  const amount = a.distanceKm ? `${a.distanceKm.toFixed(1)} km · ${shortDuration(a.durationMin)}` : shortDuration(a.durationMin);
+  const detail = [a.paceSecPerKm ? `${mmss(a.paceSecPerKm)} /km` : null, a.speedKmh ? `${a.speedKmh.toFixed(1)} km/h` : null, a.avgHr ? `${a.avgHr} bpm` : null]
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="fx-sess cursor-default" data-status="done" aria-label={`${dayLabel}: ${a.title}, ${amount}`}>
-      <span className="flex w-full items-center gap-1.5">
-        <span className={cn("fx-dot", a.kind === "other" ? "fx-bg-text2" : `fx-bg-${a.kind}`)} aria-hidden="true" />
-        <span className="text-[13px] font-semibold leading-[1.25]">{a.title}</span>
+    <div className="fx-act" role="group" aria-label={`${dayLabel}: ${a.title}, ${amount}`}>
+      <span style={{ display: "flex", width: "100%", alignItems: "flex-start", gap: 8 }}>
+        <span className={cn("fx-dot", `fx-bg-${a.kind}`)} style={{ marginTop: 6 }} aria-hidden="true" />
+        <span className="fx-sess-t">{a.title}</span>
       </span>
-      <span className="fx-num fx-text2 text-xs">{amount}</span>
-      {detail && <span className="fx-num fx-text3 text-xs">{detail}</span>}
-      <span className="flex flex-wrap gap-1">
-        <span className="fx-tg fx-tg-done">{KIND_NAME[a.kind]}</span>
-        <span className="fx-tg">{a.time}</span>
+      <span className="fx-cap fx-num" style={{ paddingLeft: 16 }}>
+        {amount}
+      </span>
+      {detail && (
+        <span className="fx-micro fx-num" style={{ paddingLeft: 16 }}>
+          {detail}
+        </span>
+      )}
+      <span className="fx-act-meta">
+        <span>{KIND_NAME[a.kind]}</span>
+        <span className="fx-num">{a.time}</span>
       </span>
     </div>
   );
